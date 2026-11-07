@@ -8,7 +8,10 @@
 **espnet-burn** は、ESPnet2 の音声合成（TTS）モデル、特に **VITS** の推論処理を
 [Burn](https://burn.dev) フレームワークへ移植した Rust ライブラリです。
 
-- 日本語テキストの解析・音素化は **Open JTalk** を CXX FFI 経由で直接呼び出して行う。
+- 日本語テキストの解析・音素化は、**Open JTalk** を CXX FFI でラップした別クレート
+  [openjtalk-rs](https://github.com/hydriod/openjtalk-rs) が担う。本クレートは git 依存で
+  引き、`src/lib.rs` で `pub use openjtalk_rs::openjtalk;` として再公開する（公開パス
+  `espnet_burn::openjtalk` と `run_frontend` は従来通り）。
 - 学習済みの PyTorch チェックポイント（`.pth`）を `burn-store` で直接ロードする。
 - 入力テキスト（音素 ID 列）から音声波形を生成するまでを Rust のみで完結させることを目指す。
 - **移植の主目的は COEIROINK の推論用途**であり、COEIROINK が使用しない機能は意図的に
@@ -20,14 +23,15 @@
 - C/C++ コンパイラ
   - Windows: MSVC（Visual Studio Build Tools）
   - Linux/macOS: GCC / Clang
-- CMake は不要（Open JTalk の C/C++ ソースは `build.rs` + `cxx-build` で直接コンパイルする）
+- CMake は不要（Open JTalk の C/C++ ソースのコンパイルは openjtalk-rs 側の `build.rs`
+  で行われるため。本クレート自体に `build.rs` は無い）
 
 ### 主要な依存（`Cargo.toml`）
 
 - `burn` 0.21.0（`std` のみ）、`burn-store` 0.21.0（`pytorch` / `std`）
-- `cxx` / `cxx-build` 1.0.199（揃えること）
+- `openjtalk-rs` 0.1（git 依存）— Open JTalk フロントエンド。CXX FFI や辞書の
+  自動ダウンロード（`ureq` / `tar` / `flate2`）はこのクレート側の責務
 - `regex` / `serde` / `yaml_serde`（`config.yaml` のパース）/ `thiserror`
-- 辞書の自動ダウンロード用: `ureq` / `tar` / `flate2`
 - dev-dependencies: `burn`（`wgpu` / `flex`）— テストは両バックエンドで実行する
 
 ライブラリ自体はバックエンド機能を有効化していないため、VITS 推論を利用する側で
@@ -73,15 +77,16 @@ python tests/scripts/tts2speech.py
 
 ### モジュール構成（`src/`）
 
-- **`lib.rs`** — クレートルート。`run_frontend` を再公開。`task` は現在コメントアウト（無効）。
+- **`lib.rs`** — クレートルート。`openjtalk_rs::openjtalk` を再公開し、`run_frontend` も
+  ルートから使える。`task` は現在コメントアウト（無効）。
 - **`error/mod.rs`** — `thiserror` ベースの共通エラー型 `Error`（`Argument` / `Io` / `Parse` /
-  `Regex` / `Tokenizer` / `Request` / `Other`）。
-- **`openjtalk/`** — Open JTalk 連携
-  - `mod.rs` — CXX ブリッジ定義と `run_frontend(text, use_unvoiced_vowel)`。初回辞書ロードは
-    `OnceLock` でキャッシュ。
-  - `dict.rs` — 辞書ディレクトリの解決。`OPEN_JTALK_DICT_DIR` → 実行ファイル隣接 → 無ければ
-    リリースから自動ダウンロード・展開。
-  - `IMPLEMENTATION_GUIDE.md` — Open JTalk フロントエンド実装メモ。
+  `Regex` / `Tokenizer` / `Request` / `Other`）。openjtalk-rs のエラーはここへ変換される。
+- **`openjtalk`（外部クレート openjtalk-rs の再公開）** — Open JTalk 連携
+  - `run_frontend(text, use_unvoiced_vowel)` — CXX ブリッジと HTS ラベル生成。初回辞書
+    ロードは openjtalk-rs 側で `OnceLock` によりキャッシュされる。
+  - 辞書ディレクトリの解決も openjtalk-rs 側の責務。`OPEN_JTALK_DICT_DIR` → 実行ファイル
+    隣接 → 無ければリリースから自動ダウンロード・展開。
+  - Open JTalk フロントエンドの実装メモ（`IMPLEMENTATION_GUIDE.md`）も openjtalk-rs 側にある。
 - **`text/`** — テキスト処理
   - `phoneme_tokenizer.rs` — `pyopenjtalk_g2p_prosody()`。HTS ラベルから音素＋韻律記号を生成。
   - `token_id_converter.rs` — `TokenIDConverter`。トークン列と ID の相互変換。
@@ -133,12 +138,10 @@ HTS フルコンテキストラベル
 
 ### FFI・ビルド
 
-- `build.rs` が `cxx_build::bridge("src/openjtalk/mod.rs")` でブリッジを生成し、
-  `lib/openjtalk_bridge.cpp`（ヘッダは `lib/openjtalk_bridge.h`）と Open JTalk の C/C++ ソース
-  （MeCab 本体・NJD・JPCommon 等）をコンパイルする。
-- C++/CXX のバージョンは `cxx` / `cxx-build` で揃える（`= 1.0.199`）。
-- Open JTalk 本体はサブモジュール `lib/open_jtalk`（r9y9/open_jtalk）。クローン時は
-  `git submodule update --init --recursive` が必要。
+- 本クレートに FFI や `build.rs` は無い。CXX ブリッジの生成と Open JTalk の C/C++ ソース
+  （MeCab 本体・NJD・JPCommon 等）のコンパイルは、すべて依存クレート **openjtalk-rs** 側で
+  行われる（ブリッジや Open JTalk 本体の変更は openjtalk-rs リポジトリで行うこと）。
+- C++/CXX のバージョン管理（`cxx` / `cxx-build` のピン留め）も openjtalk-rs 側の関心事。
 
 ## 移植方針・テスト
 
@@ -183,12 +186,12 @@ Python の state_dict と Burn モジュールのパスは一致しないため�
   は現状 `None` プレースホルダ（config で指定されると `panic!`）。
 - `phoneme_tokenizer.rs` は正規表現を呼び出しごとにコンパイルしている（`once_cell` 等での
   キャッシュが今後の最適化候補）。
-- Open JTalk 辞書は未検出時にネットワークから自動ダウンロードする。
+- Open JTalk 辞書は未検出時にネットワークから自動ダウンロードする（openjtalk-rs 側の挙動）。
 
 ## 参考リンク
 
 - [Burn ドキュメント](https://burn.dev)
-- [CXX](https://github.com/dtolnay/cxx)
-- [Open JTalk (r9y9 fork)](https://github.com/r9y9/open_jtalk)
+- [openjtalk-rs](https://github.com/hydriod/openjtalk-rs)（Open JTalk フロントエンド。CXX や
+  同梱する Open JTalk 本体（r9y9 fork）の出典は同リポジトリを参照）
 - [ESPnet](https://github.com/espnet/espnet)
 - ラベル形式: HTS Full Context Label Format

@@ -3,7 +3,8 @@
 ESPnet2 の音声合成（TTS）モデル、特に **VITS** の推論処理を
 [Burn](https://burn.dev) フレームワークへ移植した Rust ライブラリです。
 
-日本語テキストの解析・音素化には **Open JTalk** を CXX FFI 経由で直接利用し、
+日本語テキストの解析・音素化には、**Open JTalk** を CXX FFI でラップした別クレート
+[openjtalk-rs](https://github.com/hydriod/openjtalk-rs) を git 依存で利用し、
 学習済みの PyTorch チェックポイント（`.pth`）を `burn-store` でそのままロードします。
 最終的には「テキスト入力から音声波形生成まで」を Rust のみで完結させることを目指しています。
 
@@ -14,8 +15,9 @@ ESPnet2 の音声合成（TTS）モデル、特に **VITS** の推論処理を
 
 ## 主な特徴
 
-- **Open JTalk をネイティブ連携** — MeCab・NJD・JPCommon を `build.rs` + `cxx-build` で
-  直接コンパイルし、`pyopenjtalk` 相当のフロントエンド（`run_frontend`）を提供。
+- **Open JTalk をネイティブ連携** — 別クレート
+  [openjtalk-rs](https://github.com/hydriod/openjtalk-rs) が MeCab・NJD・JPCommon を
+  コンパイルして提供する、`pyopenjtalk` 相当のフロントエンド（`run_frontend`）を再公開。
 - **PyTorch チェックポイントを直接ロード** — `burn-store` の `PytorchStore` で state_dict を
   読み込み、`key_remap` で Burn モジュールのパスへ変換。
 - **VITS 推論パイプライン** — text encoder / stochastic duration predictor / flow /
@@ -29,13 +31,12 @@ ESPnet2 の音声合成（TTS）モデル、特に **VITS** の推論処理を
 - C/C++ コンパイラ
   - Windows: MSVC（Visual Studio Build Tools）
   - Linux/macOS: GCC / Clang
-- Open JTalk の辞書
+- Open JTalk の辞書（解決は openjtalk-rs 側の責務）
   - 環境変数 `OPEN_JTALK_DICT_DIR` で指定するか、実行ファイル隣接ディレクトリに配置。
   - 見つからない場合は初回実行時に
     [r9y9/open_jtalk](https://github.com/r9y9/open_jtalk) のリリースから自動ダウンロードします。
 
-CMake は不要です。Open JTalk は Git サブモジュール `lib/open_jtalk` として同梱されます
-（クローン時は `git submodule update --init --recursive`）。
+CMake は不要です（Open JTalk のコンパイルは依存クレート openjtalk-rs 側で行われます）。
 
 ## ビルド
 
@@ -131,7 +132,7 @@ HTS フルコンテキストラベル
 
 | パス | 役割 |
 | --- | --- |
-| `openjtalk/` | Open JTalk 連携（CXX FFI、辞書解決） |
+| `openjtalk` | Open JTalk 連携（外部クレート openjtalk-rs を再公開。CXX FFI・辞書解決は同クレート側） |
 | `text/` | 音素化（`pyopenjtalk_g2p_prosody`）とトークン ID 変換 |
 | `modules/` | HiFi-GAN / WaveNet / Residual Coupling |
 | `tts/` | TTS パイプライン（config / task / inference / VITS 生成器） |
@@ -141,9 +142,7 @@ HTS フルコンテキストラベル
 
 | パス | 内容 |
 | --- | --- |
-| `src/` | ライブラリ本体（`openjtalk/` / `text/` / `modules/` / `tts/` / `error/`） |
-| `lib/` | CXX ブリッジ（`openjtalk_bridge.{h,cpp}`）と Open JTalk サブモジュール `open_jtalk/` |
-| `build.rs` | Open JTalk の C/C++ ビルド設定 |
+| `src/` | ライブラリ本体（`text/` / `modules/` / `tts/` / `error/`。Open JTalk は外部クレート openjtalk-rs から再公開） |
 | `tests/` | 数値検証テストと fixture 生成スクリプト（`tests/scripts/`） |
 
 詳細な構成・移植方針・規約は [`AGENTS.md`](AGENTS.md) を参照してください。
