@@ -2287,14 +2287,10 @@ version = "0.2.0"
 dependencies = [
  "burn",
  "burn-store",
- "cxx",
- "cxx-build",
- "flate2",
+ "openjtalk-rs",
  "regex",
  "serde",
- "tar 0.2.14",
  "thiserror 2.0.20",
- "ureq 3.4.2",
  "yaml_serde",
 ]
 
@@ -3937,6 +3933,19 @@ checksum = "1e68317604e77e53b85896388e1a803c1d21b74c899ec9e5e1112db90735edd7"
 dependencies = [
  "cc",
  "pkg-config",
+]
+
+[[package]]
+name = "openjtalk-rs"
+version = "0.1.0"
+source = "git+https://github.com/hydriod/openjtalk-rs#324c6fe79c829aa23009446db675b802f6475b8c"
+dependencies = [
+ "cxx",
+ "cxx-build",
+ "flate2",
+ "tar 0.2.14",
+ "thiserror 2.0.20",
+ "ureq 3.4.2",
 ]
 
 [[package]]

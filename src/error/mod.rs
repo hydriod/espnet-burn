@@ -34,8 +34,13 @@ impl From<yaml_serde::Error> for Error {
     }
 }
 
-impl From<ureq::Error> for Error {
-    fn from(e: ureq::Error) -> Self {
-        Error::Request(e.to_string())
+impl From<openjtalk_rs::error::Error> for Error {
+    fn from(e: openjtalk_rs::error::Error) -> Self {
+        match e {
+            openjtalk_rs::error::Error::Argument(msg) => Error::Argument(msg),
+            openjtalk_rs::error::Error::Io(msg) => Error::Io(msg),
+            openjtalk_rs::error::Error::Tokenizer(msg) => Error::Tokenizer(msg),
+            openjtalk_rs::error::Error::Request(msg) => Error::Request(msg),
+        }
     }
 }

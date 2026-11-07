@@ -1,4 +1,4 @@
-pub mod openjtalk;
+pub use openjtalk_rs::openjtalk;
 // pub mod task;
 pub mod error;
 pub mod modules;
