@@ -9,7 +9,7 @@ description = "ESPnet2 (VITS) text-to-speech inference ported to the Burn framew
 burn = { version = "0.21", default-features = false, features = ["std"] }
 regex = "1.12.3"
 openjtalk-rs = { git = "https://github.com/hydriod/openjtalk-rs", version = "0.1" }
-serde = 1.0.228"
+serde = "1.0.228"
 yaml_serde = "0.10"
 thiserror = "2.0.12"
 burn-store = { version = "0.21", default-features = false, features = ["pytorch", "std"] }
